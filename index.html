@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#090d18">
+  <title>Japanese Cinematic Character Studio — Phase 1</title>
+  <style>
+    :root { color-scheme: dark; --bg:#090d18; --panel:#111827; --line:#273449; --text:#edf2ff; --muted:#9eacc4; --accent:#8bd8e8; }
+    * { box-sizing:border-box }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px system-ui,-apple-system,Segoe UI,sans-serif; }
+    header { padding:16px 18px 12px; border-bottom:1px solid var(--line); background:#0b1220; }
+    h1 { font-size:17px; margin:0 0 4px; letter-spacing:.2px; }
+    header p { margin:0; color:var(--muted); font-size:12px; }
+    main { display:grid; grid-template-columns:minmax(0,1fr) 280px; min-height:calc(100vh - 67px); }
+    #stage { position:relative; min-height:560px; overflow:hidden; background:radial-gradient(ellipse at 50% 35%,#243b55 0%,#111b2b 42%,#080d17 100%); }
+    #view { position:absolute; inset:0; }
+    #view canvas { display:block; width:100%; height:100%; touch-action:none; }
+    .badge { position:absolute; top:14px; left:14px; padding:7px 10px; border:1px solid #ffffff25; border-radius:20px; background:#07101dcc; color:#c9f4ff; font-size:11px; }
+    .hint { position:absolute; bottom:14px; left:14px; right:14px; text-align:center; color:#d6e4f5; font-size:11px; text-shadow:0 1px 4px #000; pointer-events:none; }
+    aside { padding:16px; background:var(--panel); border-left:1px solid var(--line); }
+    h2 { font-size:13px; margin:0 0 12px; color:#cdeefa; text-transform:uppercase; letter-spacing:1px; }
+    .group { padding:13px 0; border-top:1px solid var(--line); }
+    label { display:flex; justify-content:space-between; gap:8px; margin-bottom:8px; color:#dce6f5; font-size:12px; }
+    input,select,button { width:100%; }
+    input[type=range] { accent-color:var(--accent); }
+    select,button { border:1px solid #35465f; border-radius:9px; padding:10px; background:#0b1422; color:var(--text); }
+    button { cursor:pointer; margin-top:8px; }
+    button.primary { background:#16445a; border-color:#367b91; }
+    .note { color:var(--muted); font-size:11px; line-height:1.5; }
+    .status { margin-top:12px; padding:10px; background:#0b1422; border-radius:9px; color:#b9c8dc; font-size:11px; line-height:1.5; }
+    @media(max-width:760px) {
+      main { display:flex; flex-direction:column; }
+      #stage { min-height:56vh; height:56vh; }
+      aside { border-left:0; border-top:1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Japanese Cinematic Character Studio</h1>
+  <p>Phase 1 · 3D viewer foundation · zero-cost toolchain</p>
+</header>
+<main>
+  <section id="stage" aria-label="3D character preview">
+    <div id="view"></div>
+    <div class="badge">3D PREVIEW · PROTOTYPE</div>
+    <div class="hint">Drag to rotate · Pinch or scroll to zoom · Two-finger drag to pan</div>
+  </section>
+  <aside>
+    <h2>Studio controls</h2>
+    <div class="group">
+      <label for="quality">Preview quality</label>
+      <select id="quality">
+        <option value="0.75">Mobile / performance</option>
+        <option value="1" selected>Balanced</option>
+        <option value="1.5">High (if device handles it)</option>
+      </select>
+      <button class="primary" id="reset">Reset camera</button>
+    </div>
+    <div class="group">
+      <label for="light">Key light <span id="lightValue">1.4</span></label>
+      <input id="light" type="range" min="0.3" max="3" step="0.1" value="1.4">
+      <label for="ambient">Ambient light <span id="ambientValue">1.0</span></label>
+      <input id="ambient" type="range" min="0.1" max="2" step="0.1" value="1">
+    </div>
+    <div class="group">
+      <label for="theme">Environment mood</label>
+      <select id="theme">
+        <option value="night">Moonlit blue</option>
+        <option value="sakura">Sakura dusk</option>
+        <option value="violet">Violet fantasy</option>
+      </select>
+    </div>
+    <div class="group">
+      <h2>Character status</h2>
+      <p class="note">This first milestone uses a clearly labelled geometric stand-in to test the 3D viewer, camera, lighting and mobile controls. It is not yet a realistic human model.</p>
+      <div class="status" id="status">Loading 3D scene…</div>
+    </div>
+    <p class="note">Next milestone: integrate a properly licensed, rigged adult character model. Facial expressions, hair physics and outfit changes will only be marked complete after they work on the actual model.</p>
+  </aside>
+</main>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.166.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.166.1/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const mount = document.getElementById('view');
+const status = document.getElementById('status');
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#101b2c');
+scene.fog = new THREE.Fog('#101b2c', 8, 19);
+
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+camera.position.set(0, 1.55, 7.6);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+mount.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.25, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 3.2;
+controls.maxDistance = 11;
+controls.maxPolarAngle = Math.PI * 0.88;
+controls.update();
+
+const hemi = new THREE.HemisphereLight(0xc9e8ff, 0x1b1727, 1.0);
+scene.add(hemi);
+const key = new THREE.DirectionalLight(0xb8e8ff, 1.4);
+key.position.set(3, 5, 4);
+scene.add(key);
+const rim = new THREE.PointLight(0x42c9e8, 18, 12);
+rim.position.set(-3, 2.8, -2);
+scene.add(rim);
+
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(5, 64),
+  new THREE.MeshStandardMaterial({ color: 0x18283a, roughness: 0.82, metalness: 0.12 })
+);
+floor.rotation.x = -Math.PI / 2;
+floor.position.y = -0.03;
+scene.add(floor);
+
+const grid = new THREE.GridHelper(10, 20, 0x36546b, 0x24384d);
+grid.position.y = -0.015;
+scene.add(grid);
+
+// Geometric stand-in only: a temporary scene proxy, not a realistic character model.
+const figure = new THREE.Group();
+scene.add(figure);
+const skin = new THREE.MeshStandardMaterial({ color: 0xd6a995, roughness: 0.62 });
+const dark = new THREE.MeshStandardMaterial({ color: 0x171b2a, roughness: 0.48, metalness: 0.18 });
+const cloth = new THREE.MeshStandardMaterial({ color: 0x263b55, roughness: 0.72 });
+const accent = new THREE.MeshStandardMaterial({ color: 0x9bdde8, metalness: 0.65, roughness: 0.28 });
+
+function capsule(radius, length, material, x, y, z, parent=figure) {
+  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, length, 6, 12), material);
+  mesh.position.set(x,y,z); parent.add(mesh); return mesh;
+}
+const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.39, 0.78, 8, 16), cloth);
+torso.position.y = 1.45; figure.add(torso);
+const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.13,0.22,16), skin);
+neck.position.y = 2.05; figure.add(neck);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.32,24,20), skin);
+head.scale.set(0.82,1.08,0.88); head.position.set(0,2.43,0); figure.add(head);
+const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.335,24,16,0,Math.PI*2,0,Math.PI*0.58), dark);
+hairCap.scale.set(0.9,1.13,0.95); hairCap.position.set(0,2.49,-0.025); figure.add(hairCap);
+capsule(0.12,0.78,dark,-0.27,1.94,-0.04);
+capsule(0.12,0.78,dark,0.27,1.94,-0.04);
+capsule(0.105,0.62,skin,-0.49,1.46,0.02);
+capsule(0.105,0.62,skin,0.49,1.46,0.02);
+capsule(0.16,0.82,dark,-0.19,0.53,0);
+capsule(0.16,0.82,dark,0.19,0.53,0);
+const waist = new THREE.Mesh(new THREE.TorusGeometry(0.31,0.035,8,32), accent);
+waist.rotation.x = Math.PI/2; waist.position.y=1.02; figure.add(waist);
+
+const halo = new THREE.Mesh(new THREE.TorusGeometry(1.0,0.012,8,96), new THREE.MeshBasicMaterial({color:0x4bbbd4,transparent:true,opacity:0.55}));
+halo.position.set(0,1.45,-0.75); figure.add(halo);
+
+function resize() {
+  const w = mount.clientWidth, h = mount.clientHeight;
+  if (!w || !h) return;
+  camera.aspect = w/h; camera.updateProjectionMatrix();
+  renderer.setSize(w,h,false);
+}
+new ResizeObserver(resize).observe(mount);
+resize();
+
+document.getElementById('reset').addEventListener('click', () => {
+  camera.position.set(0,1.55,7.6);
+  controls.target.set(0,1.25,0);
+  controls.update();
+});
+document.getElementById('light').addEventListener('input', e => {
+  key.intensity = Number(e.target.value);
+  document.getElementById('lightValue').textContent = e.target.value;
+});
+document.getElementById('ambient').addEventListener('input', e => {
+  hemi.intensity = Number(e.target.value);
+  document.getElementById('ambientValue').textContent = e.target.value;
+});
+document.getElementById('quality').addEventListener('change', e => {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, Number(e.target.value)));
+});
+document.getElementById('theme').addEventListener('change', e => {
+  const themes = {
+    night: [0x101b2c,0x18283a,0x42c9e8],
+    sakura: [0x352337,0x443044,0xe5a6c2],
+    violet: [0x211b3b,0x30274a,0xa58aff]
+  };
+  const t = themes[e.target.value];
+  scene.background.setHex(t[0]); scene.fog.color.setHex(t[0]);
+  floor.material.color.setHex(t[1]); rim.color.setHex(t[2]);
+});
+status.textContent = '3D scene loaded. Drag to rotate; pinch to zoom. Character geometry is a temporary placeholder.';
+let t = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  t += 0.012;
+  figure.position.y = Math.sin(t) * 0.018; // subtle preview motion only
+  halo.rotation.z += 0.0015;
+  controls.update();
+  renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
